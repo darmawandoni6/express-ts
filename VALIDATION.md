@@ -11,7 +11,11 @@ export PATH="/Users/donidarmawan/.nvm/versions/node/v26.14.0/bin:$PATH"
 node -v   # harus v26.x
 podman --version
 podman compose version
+docker --version
+docker compose version
 ```
+
+Infra (Postgres, Redis, RabbitMQ) jalan di **Podman** lewat `compose.yaml`; app (`migrate`, `api`, `worker`) jalan di **Docker** lewat `compose.app.yaml`.
 
 Pastikan `.env` ada (salin dari `.env.example` jika belum):
 
@@ -30,33 +34,38 @@ Port host yang dipakai:
 
 ## 1. Jalankan stack
 
-### Opsi A — full stack Podman (menjalankan image final)
+### Opsi A — infra Podman + app Docker (menjalankan image final)
 
 ```bash
-podman build -t localhost/express-ts:local .
-podman compose --profile app up -d --force-recreate
+# infra: Postgres 5433, Redis 6379, RabbitMQ 5672/15672
+podman compose up -d
 podman ps -a --format '{{.Names}} {{.Status}}' | grep express-ts
+
+# app: build image, migrate, api, worker
+docker compose -f compose.app.yaml up -d --build
+docker compose -f compose.app.yaml ps -a
 ```
 
 Harapan:
 
-- `express-ts_postgres_1`, `express-ts_redis_1`, `express-ts_rabbitmq_1`: `Up ... (healthy)`
-- `express-ts_rabbitmq-init_1`, `express-ts_migrate_1`: `Exited (0)`
-- `express-ts_api_1`, `express-ts_worker_1`: `Up`
+- Infra Podman: `express-ts_postgres_1`, `express-ts_redis_1`, `express-ts_rabbitmq_1` -> `Up ... (healthy)`; `express-ts_rabbitmq-init_1` -> `Exited (0)`.
+- App Docker: `migrate` -> `Exited (0)`; `api`, `worker` -> `Up`.
 
-Cek log:
+Cek log app:
 
 ```bash
-podman logs --tail 20 express-ts_api_1
-podman logs --tail 20 express-ts_worker_1
+docker compose -f compose.app.yaml logs --tail 20 api
+docker compose -f compose.app.yaml logs --tail 20 worker
 ```
 
 Log worker harus memuat `worker ready` dan queue `dev.notification.user-registered`.
 
-### Opsi B — dev lokal (infra saja + watch mode)
+`compose.app.yaml` default konek ke infra lewat `host.docker.internal` (port host `5433`/`6379`/`5672`). Kalau app Docker jalan di host lain, override `APP_DATABASE_URL`, `APP_REDIS_URL`, `APP_RABBITMQ_URL` di environment/.env.
+
+### Opsi B — dev lokal (infra Podman + watch mode)
 
 ```bash
-podman compose up -d postgres redis rabbitmq
+podman compose up -d
 npm install
 npm run db:generate
 npm run db:migrate
@@ -263,10 +272,10 @@ curl -s -X POST "$BASE/api/v1/uploads" \
   -F 'file=@bruno/fixtures/large.png;type=image/png' -w '\n%{http_code}\n'
 ```
 
-Cek isi `uploads/` (dev) atau volume container (Podman):
+Cek isi `uploads/` (dev) atau volume container app Docker:
 
 ```bash
-podman exec express-ts_api_1 ls -l /app/uploads
+docker compose -f compose.app.yaml exec api ls -l /app/uploads
 ```
 
 ## 5. Notifikasi, outbox, inbox
@@ -299,7 +308,7 @@ podman exec express-ts_postgres_1 psql -U postgres -d express_ts -c \
 
 Harapan: `outbox = 0`, `inbox = 1`, `notif = 1`.
 
-Jika notifikasi belum muncul: pastikan container `express-ts_worker_1` Up, cek `podman logs --tail 50 express-ts_worker_1`, dan pastikan RabbitMQ healthy.
+Jika notifikasi belum muncul: pastikan service `worker` Up (`docker compose -f compose.app.yaml ps -a`), cek `docker compose -f compose.app.yaml logs --tail 50 worker`, dan pastikan RabbitMQ Podman healthy.
 
 ## 6. Topology RabbitMQ, retry queue, DLQ
 
@@ -334,7 +343,7 @@ Cek:
 ```bash
 curl -s -u guest:guest http://localhost:15672/api/queues/%2F/dev.events.dlq | \
   node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>console.log('dlq messages:', JSON.parse(s).messages))"
-podman logs --tail 20 express-ts_worker_1 | grep -i malformed
+docker compose -f compose.app.yaml logs --tail 20 worker | grep -i malformed
 ```
 
 Harapan: `dlq messages: 1`, log worker memuat `Discarding malformed event message`.
@@ -392,31 +401,37 @@ Harapan: `24 requests` lulus, `51 tests` lulus. Setiap run mendaftarkan user bar
 ## 9. Cleanup
 
 ```bash
-# hentikan semua container (data volume tetap ada)
-podman compose --profile app down
+# hentikan app Docker (volume uploads tetap ada)
+docker compose -f compose.app.yaml down
 
-# hapus volume juga (DB, Redis, RabbitMQ, uploads)
-podman compose --profile app down -v
+# hentikan infra Podman (volume DB/Redis/RabbitMQ tetap ada)
+podman compose down
+
+# hapus volume juga
+docker compose -f compose.app.yaml down -v
+podman compose down -v
 ```
 
 Hapus file sementara curl: `rm -rf "$TMP"`.
 
 ## 10. Troubleshooting
 
-| Gejala                                                                                | Penyebab & solusi                                                                                                                                                                                 |
-| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `node -v` menunjukkan v16 / perintah `npm` aneh                                       | Shell default memakai Node lama. Jalankan `export PATH="/Users/donidarmawan/.nvm/versions/node/v26.14.0/bin:$PATH"` atau `nvm use`.                                                               |
-| `podman compose --profile app up` gagal `image not known: localhost/express-ts:local` | Image belum di-build; jalankan `podman build -t localhost/express-ts:local .` (compose tidak membangun image otomatis).                                                                           |
-| Postgres bentrok di port `5432`                                                       | Compose mempublikasikan Postgres di host `5433` karena `5432` dipakai project lain. Jika mengganti port, sesuaikan `ports` di `compose.yaml` dan `DATABASE_URL` di `.env`.                        |
-| RabbitMQ gagal start / permission volume (Podman rootless)                            | Service `rabbitmq-init` harus selesai (`Exited (0)`) sebelum `rabbitmq`. Cek `podman logs express-ts_rabbitmq-init_1`, lalu recreate: `podman compose --profile app up -d --force-recreate`.      |
-| `/health/ready` `503`                                                                 | Cek `podman ps` (postgres/redis/rabbitmq healthy), `podman logs express-ts_api_1`, dan nilai `JWT_ACCESS_SECRET`/`JWT_REFRESH_SECRET` di `.env` tidak kosong.                                     |
-| Cookie refresh tidak terkirim di curl/Bruno                                           | Pakai `http://localhost:4000` bukan `http://127.0.0.1:4000`; cookie `Secure` hanya dianggap aman untuk `localhost`.                                                                               |
-| Login sukses tapi `refresh` mengembalikan `401 MISSING_REFRESH_TOKEN`                 | Cookie jar tidak dipakai (`curl` tanpa `-b/-c`) atau host berbeda. Cek `Path=/api/v1/auth` cocok dengan URL `/api/v1/auth/refresh`.                                                               |
-| Notifikasi `welcome` tidak muncul                                                     | Worker tidak jalan atau belum relay. Pastikan `express-ts_worker_1` Up, log memuat `worker ready`, tunggu >1 detik, cek queue `dev.notification.user-registered` dan tabel `outbox_events`.       |
-| Upload `413 FILE_TOO_LARGE`                                                           | Ukuran file > `MAX_UPLOAD_BYTES` (default 5242880 = 5MB). Naikkan env bila perlu lalu recreate container.                                                                                         |
-| Upload `415 UNSUPPORTED_MEDIA_TYPE`                                                   | Hanya `image/jpeg`, `image/png`, `image/webp`, `application/pdf`. Pastikan part multipart mengirim content-type yang benar.                                                                       |
-| Upload `400 FILE_REQUIRED`                                                            | Field multipart harus bernama `file`.                                                                                                                                                             |
-| Bruno menolak file / request ter-skip                                                 | File `.bru` harus format v2; mode body multipart di blok method adalah `body: multipartForm` (blok isinya tetap `body:multipart-form`). Path `@file()` relatif terhadap root collection `bruno/`. |
-| Port `4000`/`5433`/`6379`/`5672`/`15672` sudah dipakai                                | Hentikan service yang bentrok atau ubah mapping port di `compose.yaml` + `baseUrl`/`DATABASE_URL`/`REDIS_URL`/`RABBITMQ_URL`.                                                                     |
-| `npm run test:integration` gagal koneksi DB/Redis/RabbitMQ                            | Infra harus jalan (`podman compose up -d postgres redis rabbitmq`) dan `.env` valid. Test membuat `express_ts_test` dan memakai Redis DB `1`.                                                     |
-| `zodSchema.openapi is not a function` (jika menambah schema baru)                     | Import `z`/`ZodError` dari `src/common/zod.ts`, bukan langsung dari `zod`, agar `extendZodWithOpenApi` terpasang.                                                                                 |
+| Gejala                                                                | Penyebab & solusi                                                                                                                                                                                                                   |
+| --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `node -v` menunjukkan v16 / perintah `npm` aneh                       | Shell default memakai Node lama. Jalankan `export PATH="/Users/donidarmawan/.nvm/versions/node/v26.14.0/bin:$PATH"` atau `nvm use`.                                                                                                 |
+| `docker: command not found`                                           | App stack butuh Docker + Docker Compose; install Docker Desktop/Engine lalu cek `docker --version` dan `docker compose version`.                                                                                                    |
+| `docker compose -f compose.app.yaml up` gagal build / image           | Jalankan dari root project (build context `.`), cek `Dockerfile`; build ulang `docker compose -f compose.app.yaml build --no-cache` lalu `up -d`.                                                                                   |
+| App Docker tidak bisa konek ke Postgres/Redis/RabbitMQ Podman         | Pastikan infra Podman sudah `podman compose up -d` dan port `5433`/`6379`/`5672` terbuka. Default pakai `host.docker.internal`; untuk infra di host lain override `APP_DATABASE_URL`, `APP_REDIS_URL`, `APP_RABBITMQ_URL`.          |
+| Postgres bentrok di port `5432`                                       | Compose mempublikasikan Postgres di host `5433` karena `5432` dipakai project lain. Jika mengganti port, sesuaikan `ports` di `compose.yaml` dan `APP_DATABASE_URL` (atau `DATABASE_URL` dev).                                      |
+| RabbitMQ gagal start / permission volume (Podman rootless)            | Service `rabbitmq-init` harus selesai (`Exited (0)`) sebelum `rabbitmq`. Cek `podman logs express-ts_rabbitmq-init_1`, lalu recreate: `podman compose up -d --force-recreate`.                                                      |
+| `/health/ready` `503`                                                 | Cek infra (`podman ps`: postgres/redis/rabbitmq healthy), log API (`docker compose -f compose.app.yaml logs --tail 50 api`), dan nilai `JWT_ACCESS_SECRET`/`JWT_REFRESH_SECRET` di `.env` tidak kosong.                             |
+| Cookie refresh tidak terkirim di curl/Bruno                           | Pakai `http://localhost:4000` bukan `http://127.0.0.1:4000`; cookie `Secure` hanya dianggap aman untuk `localhost`.                                                                                                                 |
+| Login sukses tapi `refresh` mengembalikan `401 MISSING_REFRESH_TOKEN` | Cookie jar tidak dipakai (`curl` tanpa `-b/-c`) atau host berbeda. Cek `Path=/api/v1/auth` cocok dengan URL `/api/v1/auth/refresh`.                                                                                                 |
+| Notifikasi `welcome` tidak muncul                                     | Worker tidak jalan atau belum relay. Pastikan service `worker` Up (`docker compose -f compose.app.yaml ps -a`), log memuat `worker ready`, tunggu >1 detik, cek queue `dev.notification.user-registered` dan tabel `outbox_events`. |
+| Upload `413 FILE_TOO_LARGE`                                           | Ukuran file > `MAX_UPLOAD_BYTES` (default 5242880 = 5MB). Naikkan env bila perlu lalu recreate container.                                                                                                                           |
+| Upload `415 UNSUPPORTED_MEDIA_TYPE`                                   | Hanya `image/jpeg`, `image/png`, `image/webp`, `application/pdf`. Pastikan part multipart mengirim content-type yang benar.                                                                                                         |
+| Upload `400 FILE_REQUIRED`                                            | Field multipart harus bernama `file`.                                                                                                                                                                                               |
+| Bruno menolak file / request ter-skip                                 | File `.bru` harus format v2; mode body multipart di blok method adalah `body: multipartForm` (blok isinya tetap `body:multipart-form`). Path `@file()` relatif terhadap root collection `bruno/`.                                   |
+| Port `4000`/`5433`/`6379`/`5672`/`15672` sudah dipakai                | Hentikan service yang bentrok atau ubah mapping port di `compose.yaml`/`compose.app.yaml` + `baseUrl`/`APP_DATABASE_URL`/`APP_REDIS_URL`/`APP_RABBITMQ_URL`.                                                                        |
+| `npm run test:integration` gagal koneksi DB/Redis/RabbitMQ            | Infra harus jalan (`podman compose up -d`) dan `.env` valid. Test membuat `express_ts_test` dan memakai Redis DB `1`.                                                                                                               |
+| `zodSchema.openapi is not a function` (jika menambah schema baru)     | Import `z`/`ZodError` dari `src/common/zod.ts`, bukan langsung dari `zod`, agar `extendZodWithOpenApi` terpasang.                                                                                                                   |

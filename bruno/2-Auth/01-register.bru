@@ -18,6 +18,11 @@ body:json {
   }
 }
 
+vars:pre-request {
+  email: darmawandoni6@gmail.com
+  password: kiasu123
+}
+
 script:pre-request {
   const suffix = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   bru.setVar("email", "user-" + suffix + "@example.com");
@@ -35,7 +40,7 @@ tests {
   test("status 201", function() {
     expect(res.getStatus()).to.eql(201);
   });
-
+  
   test("returns public user", function() {
     const data = res.getBody().data;
     expect(data.email).to.eql(bru.getVar("email"));

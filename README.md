@@ -18,7 +18,7 @@ Starter backend Express + TypeScript dengan event-driven architecture: transacti
 nvm use            # Node 26
 npm install
 cp .env.example .env
-podman compose up -d postgres redis rabbitmq
+podman compose up -d
 npm run db:generate
 npm run db:migrate
 npm run dev        # API di http://localhost:4000
@@ -90,30 +90,34 @@ Semua response sukses: `{ "data": ... }` (list menambah `meta`). Error: `{ "erro
 
 `GET /api/v1/notifications` mengembalikan notifikasi milik user, terbaru dulu. `user.registered` membuat notifikasi `welcome` lewat consumer.
 
-## Podman
+## Infra Podman + app Docker
+
+`compose.yaml` hanya infra (Postgres, Redis, RabbitMQ) untuk **Podman**; `compose.app.yaml` berisi `migrate`, `api`, `worker` untuk **Docker Compose**.
 
 ```bash
-# build image lokal (arsitektur mesin saat ini)
-podman build -t localhost/express-ts:local .
+# infra (Podman): Postgres 5433, Redis 6379, RabbitMQ 5672/15672
+podman compose up -d
 
-# infra saja (dev lokal)
-podman compose up -d postgres redis rabbitmq
+# app (Docker): build image, migrate, api, worker
+docker compose -f compose.app.yaml up -d --build
+docker compose -f compose.app.yaml ps -a
+docker compose -f compose.app.yaml logs --tail 50 worker
 
-# full stack: migrate + api + worker + infra
-podman compose --profile app up -d
-podman compose --profile app down
+# stop
+docker compose -f compose.app.yaml down
+podman compose down
 ```
 
-- `compose.yaml` memakai image `localhost/express-ts:local` untuk profile `app`; image tidak di-build otomatis oleh compose.
-- Service `rabbitmq-init` memperbaiki ownership volume RabbitMQ untuk Podman rootless sebelum broker start.
-- Deploy ke server amd64: `podman build --platform linux/amd64 -t localhost/express-ts:local .`
+- `compose.yaml`: service `rabbitmq-init` memperbaiki ownership volume RabbitMQ untuk Podman rootless sebelum broker start. `podman compose up -d` menjalankan semua infra.
+- `compose.app.yaml`: build image `express-ts:local` dari `Dockerfile`; tidak membuat container Postgres/Redis/RabbitMQ.
+- App Docker konek ke infra Podman lewat port host `host.docker.internal` (`5433`/`6379`/`5672`), plus `extra_hosts` untuk Docker Linux. Kalau app jalan di host lain, override `APP_DATABASE_URL`, `APP_REDIS_URL`, `APP_RABBITMQ_URL`.
+- Deploy ke server amd64: `docker build --platform linux/amd64 -t express-ts:local .` (atau `podman build ...` bila memakai Podman).
 - Image runtime: `node:26-bookworm-slim`, non-root user `node`, Prisma CLI disertakan untuk service `migrate`.
-- `.env` dipakai untuk interpolasi Compose; variabel hostname di-override ke `postgres`, `redis`, `rabbitmq`.
 
 ## Integration test
 
 ```bash
-podman compose up -d postgres redis rabbitmq
+podman compose up -d
 # isi .env dulu (JWT secret, DATABASE_URL, dll.)
 npm run test:integration
 ```
@@ -122,7 +126,7 @@ Test membuat database terpisah `express_ts_test` (jika belum ada), menjalankan `
 
 ## Panduan validasi & collection Bruno
 
-- [`VALIDATION.md`](./VALIDATION.md): langkah validasi end-to-end via Podman, curl, DB, RabbitMQ (retry/DLQ), integration test, dan troubleshooting.
+- [`VALIDATION.md`](./VALIDATION.md): langkah validasi end-to-end (infra Podman + app Docker), curl, DB, RabbitMQ (retry/DLQ), integration test, dan troubleshooting.
 - [`bruno/`](./bruno/): collection Bruno (format `.bru` v2) berisi folder Health, Auth, Users, Uploads, Notifications, Docs beserta assertions. Buka folder `bruno/` di Bruno app dan pilih environment `Local`, atau jalankan via CLI:
 
 ```bash
