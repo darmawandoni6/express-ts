@@ -1,0 +1,33 @@
+meta {
+  name: Upload too large (413)
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/api/v1/uploads
+  body: multipartForm
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:multipart-form {
+  file: @file(fixtures/large.png) @contentType(image/png)
+}
+
+tests {
+  test("status 413", function() {
+    expect(res.getStatus()).to.eql(413);
+  });
+
+  test("FILE_TOO_LARGE", function() {
+    expect(res.getBody().error.code).to.eql("FILE_TOO_LARGE");
+  });
+}
+
+docs {
+  large.png berukuran 6MB, melebihi MAX_UPLOAD_BYTES default 5MB.
+}

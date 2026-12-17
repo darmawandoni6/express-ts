@@ -1,0 +1,21 @@
+meta {
+  name: Refresh after logout (401)
+  type: http
+  seq: 10
+}
+
+post {
+  url: {{baseUrl}}/api/v1/auth/refresh
+  body: none
+  auth: none
+}
+
+tests {
+  test("status 401", function() {
+    expect(res.getStatus()).to.eql(401);
+  });
+
+  test("MISSING_REFRESH_TOKEN", function() {
+    expect(res.getBody().error.code).to.eql("MISSING_REFRESH_TOKEN");
+  });
+}

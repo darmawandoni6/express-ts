@@ -1,0 +1,44 @@
+meta {
+  name: Login again
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{baseUrl}}/api/v1/auth/login
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "email": "{{email}}",
+    "password": "{{password}}"
+  }
+}
+
+script:post-response {
+  const body = res.getBody();
+  if (body && body.data && body.data.accessToken) {
+    bru.setVar("accessToken", body.data.accessToken);
+  }
+  const cookie = bru.cookies.get("refreshToken");
+  if (cookie) {
+    bru.setVar("refreshTokenInitial", cookie);
+  }
+}
+
+tests {
+  test("status 200", function() {
+    expect(res.getStatus()).to.eql(200);
+  });
+
+  test("new session created", function() {
+    expect(res.getBody().data.accessToken.split(".").length).to.eql(3);
+    expect(bru.cookies.get("refreshToken")).to.be.a("string");
+  });
+}
+
+docs {
+  Login ulang setelah session lama dicabut oleh reuse detection.
+}

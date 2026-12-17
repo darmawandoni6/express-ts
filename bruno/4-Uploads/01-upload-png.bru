@@ -1,0 +1,43 @@
+meta {
+  name: Upload PNG
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/api/v1/uploads
+  body: multipartForm
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:multipart-form {
+  file: @file(fixtures/sample.png) @contentType(image/png)
+}
+
+script:post-response {
+  const body = res.getBody();
+  if (body && body.data && body.data.filename) {
+    bru.setVar("uploadFilename", body.data.filename);
+  }
+}
+
+tests {
+  test("status 201", function() {
+    expect(res.getStatus()).to.eql(201);
+  });
+
+  test("file metadata", function() {
+    const data = res.getBody().data;
+    expect(data.originalName).to.eql("sample.png");
+    expect(data.mimetype).to.eql("image/png");
+    expect(data.filename).to.match(/^[0-9a-f-]{36}\.png$/);
+  });
+}
+
+docs {
+  Multipart field "file", path relatif terhadap root collection Bruno.
+}

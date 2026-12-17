@@ -1,0 +1,25 @@
+meta {
+  name: Upload without token (401)
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/api/v1/uploads
+  body: multipartForm
+  auth: none
+}
+
+body:multipart-form {
+  file: @file(fixtures/sample.png) @contentType(image/png)
+}
+
+tests {
+  test("status 401", function() {
+    expect(res.getStatus()).to.eql(401);
+  });
+
+  test("UNAUTHORIZED", function() {
+    expect(res.getBody().error.code).to.eql("UNAUTHORIZED");
+  });
+}

@@ -1,0 +1,25 @@
+meta {
+  name: List invalid limit (422)
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/api/v1/notifications?limit=101
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+tests {
+  test("status 422", function() {
+    expect(res.getStatus()).to.eql(422);
+  });
+
+  test("VALIDATION_ERROR", function() {
+    expect(res.getBody().error.code).to.eql("VALIDATION_ERROR");
+  });
+}

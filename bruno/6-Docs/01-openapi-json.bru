@@ -1,0 +1,28 @@
+meta {
+  name: OpenAPI JSON
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/docs/json
+  body: none
+  auth: none
+}
+
+tests {
+  test("status 200", function() {
+    expect(res.getStatus()).to.eql(200);
+  });
+
+  test("spec content", function() {
+    const body = res.getBody();
+    expect(body.info.title).to.eql("express-ts API");
+    expect(body.paths).to.have.property("/api/v1/auth/register");
+    expect(body.paths).to.have.property("/api/v1/notifications");
+  });
+}
+
+docs {
+  Spec OpenAPI 3.1 yang dihasilkan dari schema Zod.
+}

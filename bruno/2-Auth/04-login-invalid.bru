@@ -1,0 +1,28 @@
+meta {
+  name: Login invalid (401)
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/api/v1/auth/login
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "email": "{{email}}",
+    "password": "wrong-password"
+  }
+}
+
+tests {
+  test("status 401", function() {
+    expect(res.getStatus()).to.eql(401);
+  });
+
+  test("INVALID_CREDENTIALS", function() {
+    expect(res.getBody().error.code).to.eql("INVALID_CREDENTIALS");
+  });
+}

@@ -1,0 +1,25 @@
+meta {
+  name: Download uploaded file
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/api/v1/uploads/{{uploadFilename}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+tests {
+  test("status 200", function() {
+    expect(res.getStatus()).to.eql(200);
+  });
+
+  test("content type png", function() {
+    expect(res.getHeader("content-type")).to.include("image/png");
+  });
+}

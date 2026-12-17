@@ -1,0 +1,21 @@
+meta {
+  name: Me without token (401)
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/api/v1/users/me
+  body: none
+  auth: none
+}
+
+tests {
+  test("status 401", function() {
+    expect(res.getStatus()).to.eql(401);
+  });
+
+  test("UNAUTHORIZED", function() {
+    expect(res.getBody().error.code).to.eql("UNAUTHORIZED");
+  });
+}

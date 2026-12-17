@@ -1,0 +1,59 @@
+meta {
+  name: Login
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/api/v1/auth/login
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "email": "{{email}}",
+    "password": "{{password}}"
+  }
+}
+
+script:post-response {
+  const body = res.getBody();
+  if (body && body.data && body.data.accessToken) {
+    bru.setVar("accessToken", body.data.accessToken);
+  }
+  const cookie = bru.cookies.get("refreshToken");
+  if (cookie) {
+    bru.setVar("refreshTokenInitial", cookie);
+  }
+}
+
+tests {
+  test("status 200", function() {
+    expect(res.getStatus()).to.eql(200);
+  });
+
+  test("access token in body", function() {
+    const data = res.getBody().data;
+    expect(data.tokenType).to.eql("Bearer");
+    expect(data.accessToken.split(".").length).to.eql(3);
+    expect(data.user.email).to.eql(bru.getVar("email"));
+  });
+
+  test("refresh cookie flags", function() {
+    const setCookie = res.getHeader("set-cookie");
+    const raw = Array.isArray(setCookie) ? setCookie.join("; ") : setCookie;
+    expect(raw).to.include("refreshToken=");
+    expect(raw).to.include("HttpOnly");
+    expect(raw).to.include("SameSite=Lax");
+    expect(raw).to.include("Path=/api/v1/auth");
+  });
+
+  test("refresh cookie stored in jar", function() {
+    expect(bru.getVar("refreshTokenInitial")).to.be.a("string");
+  });
+}
+
+docs {
+  Simpan accessToken dan refreshToken awal ke runtime variable.
+}

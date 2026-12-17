@@ -1,0 +1,42 @@
+meta {
+  name: Refresh (rotate)
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/api/v1/auth/refresh
+  body: none
+  auth: none
+}
+
+script:post-response {
+  const body = res.getBody();
+  if (body && body.data && body.data.accessToken) {
+    bru.setVar("accessToken", body.data.accessToken);
+  }
+  const rotated = bru.cookies.get("refreshToken");
+  if (rotated) {
+    bru.setVar("refreshTokenRotated", rotated);
+  }
+}
+
+tests {
+  test("status 200", function() {
+    expect(res.getStatus()).to.eql(200);
+  });
+
+  test("new access token issued", function() {
+    expect(res.getBody().data.tokenType).to.eql("Bearer");
+    expect(res.getBody().data.accessToken.length).to.be.greaterThan(20);
+  });
+
+  test("refresh cookie rotated by jar", function() {
+    expect(bru.getVar("refreshTokenRotated")).to.be.a("string");
+    expect(bru.getVar("refreshTokenRotated")).to.not.eql(bru.getVar("refreshTokenInitial"));
+  });
+}
+
+docs {
+  Cookie refresh lama otomatis diganti oleh cookie jar setelah response.
+}

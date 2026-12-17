@@ -1,0 +1,29 @@
+meta {
+  name: Upload invalid type (415)
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/api/v1/uploads
+  body: multipartForm
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:multipart-form {
+  file: @file(fixtures/note.txt) @contentType(text/plain)
+}
+
+tests {
+  test("status 415", function() {
+    expect(res.getStatus()).to.eql(415);
+  });
+
+  test("UNSUPPORTED_MEDIA_TYPE", function() {
+    expect(res.getBody().error.code).to.eql("UNSUPPORTED_MEDIA_TYPE");
+  });
+}

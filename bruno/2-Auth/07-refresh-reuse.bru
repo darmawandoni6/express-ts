@@ -1,0 +1,33 @@
+meta {
+  name: Refresh reuse old token (401)
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/api/v1/auth/refresh
+  body: none
+  auth: none
+}
+
+headers {
+  cookie: refreshToken={{refreshTokenInitial}}
+}
+
+script:pre-request {
+  await bru.cookies.delete("refreshToken");
+}
+
+tests {
+  test("status 401", function() {
+    expect(res.getStatus()).to.eql(401);
+  });
+
+  test("REFRESH_TOKEN_REUSED", function() {
+    expect(res.getBody().error.code).to.eql("REFRESH_TOKEN_REUSED");
+  });
+}
+
+docs {
+  Hapus cookie baru dari jar, kirim ulang refresh token awal via header Cookie. Session langsung dicabut server.
+}

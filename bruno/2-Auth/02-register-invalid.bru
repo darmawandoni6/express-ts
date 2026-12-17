@@ -1,0 +1,31 @@
+meta {
+  name: Register invalid (422)
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/api/v1/auth/register
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "email": "not-an-email",
+    "password": "short"
+  }
+}
+
+tests {
+  test("status 422", function() {
+    expect(res.getStatus()).to.eql(422);
+  });
+
+  test("validation error envelope", function() {
+    const body = res.getBody();
+    expect(body.error.code).to.eql("VALIDATION_ERROR");
+    expect(body.error.details).to.be.an("array");
+    expect(body).to.have.property("requestId");
+  });
+}

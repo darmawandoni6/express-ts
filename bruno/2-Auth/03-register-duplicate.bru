@@ -1,0 +1,28 @@
+meta {
+  name: Register duplicate (409)
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/api/v1/auth/register
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "email": "{{email}}",
+    "password": "{{password}}"
+  }
+}
+
+tests {
+  test("status 409", function() {
+    expect(res.getStatus()).to.eql(409);
+  });
+
+  test("EMAIL_TAKEN", function() {
+    expect(res.getBody().error.code).to.eql("EMAIL_TAKEN");
+  });
+}

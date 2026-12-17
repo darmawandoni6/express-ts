@@ -1,0 +1,50 @@
+meta {
+  name: Register
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/api/v1/auth/register
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "email": "{{email}}",
+    "password": "{{password}}",
+    "name": "Budi"
+  }
+}
+
+script:pre-request {
+  const suffix = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  bru.setVar("email", "user-" + suffix + "@example.com");
+  bru.setVar("password", "password123");
+}
+
+script:post-response {
+  const body = res.getBody();
+  if (body && body.data && body.data.id) {
+    bru.setVar("userId", body.data.id);
+  }
+}
+
+tests {
+  test("status 201", function() {
+    expect(res.getStatus()).to.eql(201);
+  });
+
+  test("returns public user", function() {
+    const data = res.getBody().data;
+    expect(data.email).to.eql(bru.getVar("email"));
+    expect(data.name).to.eql("Budi");
+    expect(data).to.have.property("id");
+    expect(data).to.not.have.property("passwordHash");
+  });
+}
+
+docs {
+  Email dibuat unik per run (pre-request script). Response 201 berisi user tanpa passwordHash.
+}

@@ -1,0 +1,29 @@
+meta {
+  name: Health ready
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/health/ready
+  body: none
+  auth: none
+}
+
+tests {
+  test("status 200", function() {
+    expect(res.getStatus()).to.eql(200);
+  });
+
+  test("all dependencies ok", function() {
+    const data = res.getBody().data;
+    expect(data.status).to.eql("ready");
+    expect(data.checks.database).to.eql("ok");
+    expect(data.checks.redis).to.eql("ok");
+    expect(data.checks.rabbitmq).to.eql("ok");
+  });
+}
+
+docs {
+  Cek kesiapan Postgres, Redis, dan RabbitMQ.
+}

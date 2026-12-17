@@ -1,0 +1,21 @@
+meta {
+  name: List without token (401)
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/api/v1/notifications
+  body: none
+  auth: none
+}
+
+tests {
+  test("status 401", function() {
+    expect(res.getStatus()).to.eql(401);
+  });
+
+  test("UNAUTHORIZED", function() {
+    expect(res.getBody().error.code).to.eql("UNAUTHORIZED");
+  });
+}

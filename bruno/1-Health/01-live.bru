@@ -1,0 +1,33 @@
+meta {
+  name: Health live
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/health/live
+  body: none
+  auth: none
+}
+
+headers {
+  x-request-id: bruno-health-live
+}
+
+tests {
+  test("status 200", function() {
+    expect(res.getStatus()).to.eql(200);
+  });
+
+  test("body status ok", function() {
+    expect(res.getBody().data.status).to.eql("ok");
+  });
+
+  test("request id echoed", function() {
+    expect(res.getHeader("x-request-id")).to.eql("bruno-health-live");
+  });
+}
+
+docs {
+  Cek liveness API dan echo header x-request-id.
+}
